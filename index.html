@@ -13,7 +13,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     
-    <!-- Firebase SDK (nueva configuración) -->
+    <!-- Firebase SDK -->
     <script type="importmap">
         {
             "imports": {
@@ -173,6 +173,7 @@
                             <div><label for="conductorInspeccion">Conductor *</label><input type="text" id="conductorInspeccion" class="mt-1 block w-full rounded-md border-gray-300 p-2" required></div>
                             <div><label for="kilometrajeInspeccion">Kilometraje *</label><input type="number" id="kilometrajeInspeccion" class="mt-1 block w-full rounded-md border-gray-300 p-2" required></div>
                             <div><label for="fechaInspeccion">Fecha *</label><input type="date" id="fechaInspeccion" class="mt-1 block w-full rounded-md border-gray-300 p-2" required></div>
+                            <div><label for="horaInspeccion">Hora (Venezuela) *</label><input type="time" id="horaInspeccion" class="mt-1 block w-full rounded-md border-gray-300 p-2" required></div>
                             <div class="col-span-full"><h3 class="font-semibold my-4">Lista de Verificación (Buen estado)</h3><div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Luces" value="ok"><span>Luces</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Limpiaparabrisas" value="ok"><span>Limpiaparabrisas</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Liquido_de_frenos" value="ok"><span>Líquido frenos</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Frenos" value="ok"><span>Frenos</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Cauchos" value="ok"><span>Cauchos</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Retrovisores" value="ok"><span>Retrovisores</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Aire_acondicionado" value="ok"><span>Aire acond.</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Gato" value="ok"><span>Gato</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Triangulo" value="ok"><span>Triángulo</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Extintor" value="ok"><span>Extintor</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Caucho_de_repuesto" value="ok"><span>Caucho repuesto</span></label><label class="flex items-center space-x-2 p-2 border rounded"><input type="checkbox" name="Documentos" value="ok"><span>Documentos</span></label></div></div>
                             <div class="col-span-full"><label for="observacionesInspeccion">Observaciones</label><textarea id="observacionesInspeccion" rows="2" class="mt-1 block w-full rounded-md border-gray-300 p-2"></textarea></div>
                             <div class="col-span-full"><button type="submit" id="guardarInspeccionBtn" class="bg-inter-primary text-white font-bold py-3 px-6 rounded-md shadow hover:bg-blue-700 text-lg w-full md:w-auto">✅ Guardar Inspección</button></div>
@@ -182,7 +183,7 @@
                             <div class="flex-1 md:mx-4"><input type="text" id="searchInspectionInput" placeholder="Buscar inspección..." class="w-full p-2 border rounded-md"></div>
                             <button id="exportInspectionBtn" class="bg-green-600 text-white font-bold py-2 px-4 rounded-md">Exportar</button>
                         </div>
-                        <div class="responsive-table"><table class="min-w-full bg-white border" id="inspectionTable"><thead><tr class="bg-gray-200 uppercase text-xs"><th>Placa</th><th>Conductor</th><th>Kilometraje</th><th>Fecha</th><th>Chequeo</th><th>Observaciones</th><th>Acciones</th> </thead><tbody id="inspectionTableBody"></tbody></table></div>
+                        <div class="responsive-table"><table class="min-w-full bg-white border" id="inspectionTable"><thead><tr class="bg-gray-200 uppercase text-xs"><th>Placa</th><th>Conductor</th><th>Kilometraje</th><th>Fecha/Hora</th><th>Chequeo</th><th>Observaciones</th><th>Acciones</th> </thead><tbody id="inspectionTableBody"></tbody></table></div>
                     </div>
 
                     <!-- COMBUSTIBLE -->
@@ -313,7 +314,7 @@
         import { initializeApp } from "firebase/app";
         import { getFirestore } from "firebase/firestore";
         
-        // ============ NUEVA CONFIGURACIÓN DE FIREBASE ============
+        // ============ CONFIGURACIÓN DE FIREBASE ============
         const firebaseConfig = {
             apiKey: "AIzaSyCiLkvhiUeK1EcDQj74blJG644gK5VYO-0",
             authDomain: "gestion-de-flota-un-la-guaira.firebaseapp.com",
@@ -554,6 +555,8 @@
             document.getElementById('appContainer').style.display = 'block';
             document.getElementById('userRole').textContent = currentUser.role === 'admin' ? '👑 Administrador' : '👤 Chofer';
             loadLocalData();
+            // Asignar hora a inspecciones existentes que no tengan hora
+            asignarHoraInspeccionesExistentes();
             configureTabsForRole();
             loadAllData();
             setupAllForms();
@@ -574,6 +577,32 @@
                 setupExportButtons();
                 setupImportButtons();
                 setupReporteMensualPDFListeners();
+            }
+        }
+
+        // Función para asignar hora a inspecciones existentes que no tengan hora
+        function asignarHoraInspeccionesExistentes() {
+            let modificadas = false;
+            for (let i = 0; i < inspections.length; i++) {
+                if (!inspections[i].hora) {
+                    // Asignar hora según la fecha de la inspección
+                    // Si la inspección es de hoy, usar la hora actual de Venezuela
+                    // Si es de días anteriores, usar 12:00 como predeterminado
+                    const fechaInspeccion = new Date(inspections[i].fecha);
+                    const hoy = new Date();
+                    const esHoy = fechaInspeccion.toDateString() === hoy.toDateString();
+                    
+                    if (esHoy) {
+                        inspections[i].hora = obtenerHoraVenezuela();
+                    } else {
+                        inspections[i].hora = "12:00";
+                    }
+                    modificadas = true;
+                }
+            }
+            if (modificadas) {
+                localStorage.setItem('inspections', JSON.stringify(inspections));
+                console.log('✅ Se asignó hora a inspecciones existentes');
             }
         }
 
@@ -673,6 +702,9 @@
                 if (fbLavados.length) lavados = fbLavados;
                 if (fbGasoil.length) gasoilRecords = fbGasoil;
                 
+                // Asignar hora a inspecciones sincronizadas que no tengan hora
+                asignarHoraInspeccionesExistentes();
+                
                 localStorage.setItem('vehicles', JSON.stringify(vehicles));
                 localStorage.setItem('maintenances', JSON.stringify(maintenances));
                 localStorage.setItem('inspections', JSON.stringify(inspections));
@@ -700,6 +732,25 @@
         }
 
         // ============ FUNCIONES DE UTILIDAD ============
+        function obtenerHoraVenezuela() {
+            const now = new Date();
+            // Venezuela está en UTC-4 (no cambia por horario de verano)
+            const venezuelaOffset = -4;
+            const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+            const venezuelaTime = new Date(utc + (3600000 * venezuelaOffset));
+            const horas = venezuelaTime.getHours().toString().padStart(2, '0');
+            const minutos = venezuelaTime.getMinutes().toString().padStart(2, '0');
+            return `${horas}:${minutos}`;
+        }
+
+        function formatearFechaHora(fechaStr, horaStr) {
+            if (!fechaStr) return 'N/A';
+            if (horaStr) {
+                return `${formatearFecha(fechaStr)} ${horaStr}`;
+            }
+            return formatearFecha(fechaStr);
+        }
+
         function formatearFecha(fechaInput) {
             if (!fechaInput) return 'N/A';
             if (typeof fechaInput === 'string' && fechaInput.match(/^\d{4}-\d{2}-\d{2}$/)) {
@@ -845,6 +896,13 @@
         function setupInspectionForm() {
             const form = document.getElementById('inspectionForm');
             if(!form) return;
+            
+            // Establecer hora actual de Venezuela al cargar el formulario
+            const horaInput = document.getElementById('horaInspeccion');
+            if (horaInput) {
+                horaInput.value = obtenerHoraVenezuela();
+            }
+            
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const btn = document.getElementById('guardarInspeccionBtn');
@@ -861,6 +919,7 @@
                         conductor: document.getElementById('conductorInspeccion').value,
                         kilometraje: document.getElementById('kilometrajeInspeccion').value,
                         fecha: document.getElementById('fechaInspeccion').value,
+                        hora: document.getElementById('horaInspeccion').value,
                         chequeo: chequeo,
                         observaciones: document.getElementById('observacionesInspeccion').value
                     };
@@ -870,13 +929,17 @@
                     loadInspectionData();
                     form.reset();
                     document.getElementById('inspectionId').value = '';
+                    // Volver a establecer la hora actual después de reset
+                    if (horaInput) {
+                        horaInput.value = obtenerHoraVenezuela();
+                    }
                     alert('✅ Inspección guardada');
                 } catch(e) { alert('❌ Error'); }
                 finally { setTimeout(() => { btn.disabled = false; btn.innerHTML = original; }, 2000); }
             });
         }
 
-        window.editInspection = (index) => { if(currentUser?.role !== 'admin') return; const insp = inspections[index]; document.getElementById('inspectionId').value = index; document.getElementById('placaInspeccion').value = insp.placa; document.getElementById('conductorInspeccion').value = insp.conductor; document.getElementById('kilometrajeInspeccion').value = insp.kilometraje; document.getElementById('fechaInspeccion').value = insp.fecha; document.getElementById('observacionesInspeccion').value = insp.observaciones||''; document.querySelectorAll('#inspectionForm input[type="checkbox"]').forEach(cb => { cb.checked = insp.chequeo && insp.chequeo[cb.name] === 'ok'; }); };
+        window.editInspection = (index) => { if(currentUser?.role !== 'admin') return; const insp = inspections[index]; document.getElementById('inspectionId').value = index; document.getElementById('placaInspeccion').value = insp.placa; document.getElementById('conductorInspeccion').value = insp.conductor; document.getElementById('kilometrajeInspeccion').value = insp.kilometraje; document.getElementById('fechaInspeccion').value = insp.fecha; document.getElementById('horaInspeccion').value = insp.hora || '12:00'; document.getElementById('observacionesInspeccion').value = insp.observaciones||''; document.querySelectorAll('#inspectionForm input[type="checkbox"]').forEach(cb => { cb.checked = insp.chequeo && insp.chequeo[cb.name] === 'ok'; }); };
         window.deleteInspection = async (index) => { if(currentUser?.role !== 'admin') return; if(confirm('¿Eliminar?')) { if(inspections[index]?.firebaseId) await deleteFromFirebase('inspections', inspections[index].firebaseId); inspections.splice(index,1); localStorage.setItem('inspections', JSON.stringify(inspections)); loadInspectionData(); } };
 
         function loadInspectionData() {
@@ -890,7 +953,7 @@
                 const row = tbody.insertRow();
                 const editClass = currentUser?.role === 'admin' ? 'bg-blue-500 text-white px-1 py-0.5 rounded text-xs' : 'hidden';
                 const deleteClass = currentUser?.role === 'admin' ? 'bg-red-500 text-white px-1 py-0.5 rounded text-xs' : 'hidden';
-                row.innerHTML = `<td class="py-2 px-3">${insp.placa}</td><td class="py-2 px-3">${insp.conductor}</td><td class="py-2 px-3">${insp.kilometraje}</td><td class="py-2 px-3">${formatearFecha(insp.fecha)}</td><td class="text-xs">${items.join(', ').substring(0,50)}...</td><td class="text-xs">${(insp.observaciones||'').substring(0,50)}</td><td class="text-center"><div class="flex gap-1"><button onclick="editInspection(${origIdx})" class="${editClass}">Editar</button><button onclick="deleteInspection(${origIdx})" class="${deleteClass}">Eliminar</button></div></td>`;
+                row.innerHTML = `<td class="py-2 px-3">${insp.placa}<tr><td class="py-2 px-3">${insp.conductor}</td><td class="py-2 px-3">${insp.kilometraje}</td><td class="py-2 px-3">${formatearFechaHora(insp.fecha, insp.hora)}</td><td class="text-xs">${items.join(', ').substring(0,50)}...</td><td class="text-xs">${(insp.observaciones||'').substring(0,50)}</td><td class="text-center"><div class="flex gap-1"><button onclick="editInspection(${origIdx})" class="${editClass}">Editar</button><button onclick="deleteInspection(${origIdx})" class="${deleteClass}">Eliminar</button></div></td>`;
             });
         }
 
@@ -991,7 +1054,7 @@
                 const row = tbody.insertRow();
                 const editClass = currentUser?.role === 'admin' ? 'bg-blue-500 text-white px-1 py-0.5 rounded text-xs' : 'hidden';
                 const deleteClass = currentUser?.role === 'admin' ? 'bg-red-500 text-white px-1 py-0.5 rounded text-xs' : 'hidden';
-                row.innerHTML = `<td class="py-2 px-3">${s.placa}</td><td class="py-2 px-3">${formatearFecha(s.fechaHora)}</td><td class="py-2 px-3">${s.conductor}</td><td class="py-2 px-3">${s.poliza}</td><td class="py-2 px-3">${(s.lugar||'').substring(0,20)}</td><td class="text-xs">${(s.descripcion||'').substring(0,30)}</td><td class="py-2 px-3">$${parseFloat(s.costoReparacion||0).toFixed(2)}</td><td class="py-2 px-3">${s.centro}</td><td class="text-center"><div class="flex gap-1"><button onclick="editSiniestro(${i})" class="${editClass}">Editar</button><button onclick="deleteSiniestro(${i})" class="${deleteClass}">Eliminar</button></div></tr>`;
+                row.innerHTML = `<td class="py-2 px-3">${s.placa}</td><td class="py-2 px-3">${formatearFecha(s.fechaHora)}</td><td class="py-2 px-3">${s.conductor}</td><td class="py-2 px-3">${s.poliza}</td><td class="py-2 px-3">${(s.lugar||'').substring(0,20)}</td><td class="text-xs">${(s.descripcion||'').substring(0,30)}</td><td class="py-2 px-3">$${parseFloat(s.costoReparacion||0).toFixed(2)}</td><td class="py-2 px-3">${s.centro}</td><td class="text-center"><div class="flex gap-1"><button onclick="editSiniestro(${i})" class="${editClass}">Editar</button><button onclick="deleteSiniestro(${i})" class="${deleteClass}">Eliminar</button></div></td>`;
             });
         }
         
@@ -1205,7 +1268,7 @@
                 else if(type === 'lavados') item = { placa: String(row.Placa||row.placa||'').toUpperCase(), fecha: row.Fecha||row.fecha||'', costo: parseFloat(row.Costo||row.costo||0), centro: String(row.Centro||row.centro||''), estadoPago: String(row['Estado de Pago']||row.estadoPago||'pendiente') };
                 else if(type === 'gasoil') { const l = parseFloat(row.Litros||row.litros||0), f = parseFloat(row.Flete||row.flete||0); item = { placa: String(row.Placa||row.placa||'').toUpperCase(), fecha: row.Fecha||row.fecha||'', litros: l, flete: f, costo: l*0.48+f, centro: String(row.Centro||row.centro||''), estadoPago: String(row['Estado de Pago']||row.estadoPago||'pendiente') }; }
                 else if(type === 'siniestros') item = { placa: String(row.Placa||row.placa||'').toUpperCase(), fechaHora: row['Fecha y Hora']||row.fechaHora||row.Fecha||'', conductor: String(row.Conductor||row.conductor||''), poliza: String(row.Póliza||row.poliza||''), lugar: String(row.Lugar||row.lugar||''), descripcion: String(row.Descripción||row.descripcion||''), costoReparacion: parseFloat(row['Costo de Reparación']||row.costoReparacion||0), centro: String(row.Centro||row.centro||'') };
-                else if(type === 'inspections') { const chequeo = {}; ['Luces','Limpiaparabrisas','Liquido_de_frenos','Frenos','Cauchos','Retrovisores','Aire_acondicionado','Gato','Triangulo','Extintor','Caucho_de_repuesto','Documentos'].forEach(c => { chequeo[c] = row[c] === 'ok' ? 'ok' : 'no'; }); item = { placa: String(row.Placa||row.placa||'').toUpperCase(), conductor: String(row.Conductor||row.conductor||''), kilometraje: parseFloat(row.Kilometraje||row.kilometraje||0), fecha: row.Fecha||row.fecha||'', chequeo, observaciones: String(row.Observaciones||row.observaciones||'') }; }
+                else if(type === 'inspections') { const chequeo = {}; ['Luces','Limpiaparabrisas','Liquido_de_frenos','Frenos','Cauchos','Retrovisores','Aire_acondicionado','Gato','Triangulo','Extintor','Caucho_de_repuesto','Documentos'].forEach(c => { chequeo[c] = row[c] === 'ok' ? 'ok' : 'no'; }); item = { placa: String(row.Placa||row.placa||'').toUpperCase(), conductor: String(row.Conductor||row.conductor||''), kilometraje: parseFloat(row.Kilometraje||row.kilometraje||0), fecha: row.Fecha||row.fecha||'', hora: row.Hora||row.hora||'12:00', chequeo, observaciones: String(row.Observaciones||row.observaciones||'') }; }
                 if(item.placa) imported.push(item);
             }
             for(const it of imported) { const fbId = await saveToFirebase(type, it); if(fbId) it.firebaseId = fbId; }
@@ -1370,6 +1433,12 @@
                 actualizarVistaPreviaReporte(); 
             } else if(tabId === 'analisis-combustible' && currentUser?.role === 'admin') { 
                 cargarAnalisisCombustible(); 
+            } else if (tabId === 'inspeccion') {
+                // Al entrar a la pestaña de inspección, actualizar la hora de Venezuela
+                const horaInput = document.getElementById('horaInspeccion');
+                if (horaInput && !document.getElementById('inspectionId').value) {
+                    horaInput.value = obtenerHoraVenezuela();
+                }
             }
         }
         
